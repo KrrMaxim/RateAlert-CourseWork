@@ -1,0 +1,13 @@
+server:
+  address: 0.0.0.0
+  port: 8080
+ratealert:
+  open-browser: false
+  embedded: false
+spring:
+  flyway:
+    locations: classpath:db/migration
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/ratealert}
+    username: ${DB_USER:ratealert}
+    password: ${DB_PASSWORD}

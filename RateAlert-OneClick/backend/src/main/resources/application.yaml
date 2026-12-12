@@ -1,0 +1,12 @@
+server:
+  address: 127.0.0.1
+  port: 0
+spring:
+  flyway:
+    locations: classpath:db/h2
+  datasource:
+    url: "jdbc:h2:file:./ratealert-data/ratealert;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=VALUE"
+    username: sa
+    password: ""
+ratealert:
+  open-browser: true
