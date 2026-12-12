@@ -1,0 +1,6 @@
+.env
+target/
+.idea/
+ratealert-data/
+
+/ratealert-data-backup/
