@@ -1,0 +1,9 @@
+2026-11-12 22:20:28.931670+03:00 jdbc[4]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Синтаксическая ошибка в выражении SQL "CREATE TABLE rates (\000a    code varchar(3) REFERENCES currencies(code),\000a    rate_date date NOT NULL,\000a    [*]value numeric(38,18) NOT NULL CHECK (value > 0),\000a    PRIMARY KEY (code, rate_date)\000a)"; ожидалось "identifier"
+Syntax error in SQL statement "CREATE TABLE rates (\000a    code varchar(3) REFERENCES currencies(code),\000a    rate_date date NOT NULL,\000a    [*]value numeric(38,18) NOT NULL CHECK (value > 0),\000a    PRIMARY KEY (code, rate_date)\000a)"; expected "identifier"; SQL statement:
+CREATE TABLE rates (
+    code varchar(3) REFERENCES currencies(code),
+    rate_date date NOT NULL,
+    value numeric(38,18) NOT NULL CHECK (value > 0),
+    PRIMARY KEY (code, rate_date)
+) [42001-232]
