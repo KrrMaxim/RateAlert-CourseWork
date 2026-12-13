@@ -1,0 +1,1 @@
+ALTER TABLE subscriptions ADD COLUMN chat_id bigint NOT NULL DEFAULT 0;
