@@ -80,7 +80,6 @@ public class TelegramBot extends TelegramLongPollingBot {
     }
 
     private void handleSubscribe(long chatId, String text) {
-        // Формат: /subscribe USD 90 above
         String[] parts = text.split("\\s+");
         if (parts.length != 4) {
             sendMessage(chatId, "❌ Неверный формат. Пример: /subscribe USD 90 above");
@@ -102,7 +101,6 @@ public class TelegramBot extends TelegramLongPollingBot {
             return;
         }
 
-        // Проверяем, существует ли валюта
         Integer count = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM currencies WHERE code = ?", Integer.class, code);
         if (count == null || count == 0) {
@@ -110,7 +108,6 @@ public class TelegramBot extends TelegramLongPollingBot {
             return;
         }
 
-        // Создаём подписку
         jdbc.update(
                 "INSERT INTO subscriptions (code, threshold, direction, chat_id) VALUES (?, ?, ?, ?)",
                 code, threshold, direction, chatId);
