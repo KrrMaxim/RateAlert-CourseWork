@@ -3,4 +3,4 @@ target/
 .idea/
 ratealert-data/
 
-/ratealert-data-backup/
+ratealert-data-backup/

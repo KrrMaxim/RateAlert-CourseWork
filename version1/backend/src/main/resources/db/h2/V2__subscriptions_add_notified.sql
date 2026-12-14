@@ -1,1 +1,0 @@
-ALTER TABLE subscriptions ADD COLUMN notified boolean NOT NULL DEFAULT false;

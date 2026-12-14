@@ -8,6 +8,7 @@ body { font: 16px system-ui,sans-serif; margin: 2rem auto; max-width: 54rem; pad
 section { margin: 1rem 0; background: white; border-radius: 1rem; padding: 1.25rem; overflow: auto; }
 h2 { margin-top: 0; }
 form { display: flex; gap: .5rem; flex-wrap: wrap; }
+[hidden] { display: none !important; }
 button, input, select { font: inherit; border-radius: .4rem; padding: .5rem; }
 button { background: #174a58; color: white; border: 0; cursor: pointer; }
 button:disabled { opacity: .6; }
@@ -17,6 +18,17 @@ td, th { text-align: left; border-bottom: 1px solid #dee7ed; padding: .55rem; }
 <h1>RateAlert</h1>
 <button id="sync">Загрузить курсы ЦБ</button>
 <p id="status" role="status"></p>
+<section>
+  <h2>Аккаунт</h2>
+  <form id="account">
+    <input id="email" type="email" placeholder="Email" aria-label="Email" required maxlength="254">
+    <input id="password" type="password" placeholder="Пароль" aria-label="Пароль" required minlength="8" maxlength="128">
+    <button value="login">Войти</button>
+    <button value="register">Зарегистрироваться</button>
+  </form>
+  <p id="account-status"></p>
+  <button id="logout" hidden>Выйти</button>
+</section>
 <section>
   <h2>Пороги курса</h2>
   <form id="form">
@@ -36,10 +48,25 @@ td, th { text-align: left; border-bottom: 1px solid #dee7ed; padding: .55rem; }
     <tbody id="rates"></tbody>
   </table>
 </section>
+<section>
+  <h2>История курса</h2>
+  <form id="history">
+    <select id="history-code" aria-label="Валюта" required></select>
+    <input id="history-from" type="date" aria-label="Начало периода" required>
+    <input id="history-to" type="date" aria-label="Конец периода" required>
+    <button>Показать</button>
+  </form>
+  <table><thead><tr><th>Дата</th><th>₽ за единицу</th></tr></thead><tbody id="history-rates"></tbody></table>
+</section>
+<section>
+  <h2>Сработавшие уведомления</h2>
+  <ul id="notifications"></ul>
+</section>
 <script>
 const byId = id => document.getElementById(id);
 const statusLine = byId('status');
 const currency = byId('currency');
+let account = null;
 const money = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 8});
 
 async function api(path, options) {
@@ -49,11 +76,22 @@ async function api(path, options) {
 }
 
 async function refresh() {
-  const [rates, subscriptions] = await Promise.all([api('/rates'), api('/subscriptions')]);
+  const requests = account ? [api('/subscriptions'), api('/notifications')] : [[], []];
+  const [rates, subscriptions, notifications] = await Promise.all([api('/rates'), ...requests]);
+  const historyCode = byId('history-code');
+  const previousCode = historyCode.value;
+  historyCode.replaceChildren(...rates.map(rate => new Option(rate.code, rate.code)));
+  if (rates.some(rate => rate.code === previousCode)) historyCode.value = previousCode;
+  byId('notifications').replaceChildren(...notifications.map(item => {
+    const row = document.createElement('li');
+    row.textContent = item.code + ' — ' + money.format(item.rate_value) + ' ₽, ' +
+      new Date(item.created_at).toLocaleString('ru-RU');
+    return row;
+  }));
   const selected = currency.value;
   currency.replaceChildren(...rates.map(rate => new Option(rate.code, rate.code)));
   if (rates.some(rate => rate.code === selected)) currency.value = selected;
-  byId('add').disabled = rates.length === 0;
+  byId('add').disabled = rates.length === 0 || !account;
   byId('rates').replaceChildren(...rates.map(rate => {
     const row = document.createElement('tr');
     for (const value of [rate.code, rate.name, rate.rate_date, money.format(rate.value)]) {
@@ -85,7 +123,7 @@ async function run(button, action) {
   } catch (error) {
     statusLine.textContent = error.message;
   } finally {
-    button.disabled = false;
+    if (button.id !== "add" || !button.form || account) button.disabled = false;
   }
 }
 
@@ -113,7 +151,57 @@ byId('form').onsubmit = event => {
   });
 };
 
-refresh().then(() => {
+function showAccount() {
+  byId('account').hidden = !!account;
+  byId('logout').hidden = !account;
+  byId('account-status').textContent = account ? account.email : 'Войдите, чтобы создать уведомление.';
+}
+
+byId('account').onsubmit = event => {
+  event.preventDefault();
+  const button = event.submitter || byId('account').querySelector('button');
+  run(button, async () => {
+    const options = {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: byId('email').value, password: byId('password').value})};
+    if (button.value === 'register') await api('/auth/register', options);
+    await api('/auth/login', options);
+    account = await api('/auth/me');
+    byId('password').value = '';
+    showAccount();
+    await refresh();
+  });
+};
+byId('logout').onclick = () => run(byId('logout'), async () => {
+  await api('/auth/logout', {method: 'POST'});
+  account = null;
+  showAccount();
+  await refresh();
+});
+const today = new Date();
+const weekAgo = new Date(today);
+weekAgo.setDate(today.getDate() - 7);
+byId('history-from').value = weekAgo.toISOString().slice(0, 10);
+byId('history-to').value = today.toISOString().slice(0, 10);
+byId('history').onsubmit = event => {
+  event.preventDefault();
+  run(event.submitter || byId('history').querySelector('button'), async () => {
+    const query = new URLSearchParams({from: byId('history-from').value, to: byId('history-to').value});
+    const rows = await api('/rates/' + encodeURIComponent(byId('history-code').value) + '/history?' + query);
+    byId('history-rates').replaceChildren(...rows.map(item => {
+      const row = document.createElement('tr');
+      row.insertCell().textContent = item.rate_date;
+      row.insertCell().textContent = money.format(item.value);
+      return row;
+    }));
+    statusLine.textContent = rows.length ? '' : 'За период нет сохранённых курсов.';
+  });
+};
+
+fetch('/api/auth/me').then(async response => {
+  if (response.ok) account = await response.json();
+  showAccount();
+  return refresh();
+}).then(() => {
   if (!currency.options.length) statusLine.textContent = 'Нажми «Загрузить курсы ЦБ», чтобы заполнить таблицу.';
 }).catch(error => { statusLine.textContent = error.message; });
 </script>

@@ -1,4 +1,8 @@
 server:
+  servlet:
+    session:
+      cookie:
+        same-site: strict
   address: 127.0.0.1
   port: 0
 spring:
@@ -10,3 +14,18 @@ spring:
     password: ""
 ratealert:
   open-browser: true
+  telegram:
+    token: ${TELEGRAM_BOT_TOKEN:}
+    chat-id: ${TELEGRAM_CHAT_ID:0}
+  auto-sync:
+    enabled: true
+    cron: "0 0 18 * * *"
+telegram:
+  bot:
+    token: ${TELEGRAM_BOT_TOKEN:}
+    username: ${TELEGRAM_BOT_USERNAME:}
+
+
+
+ratealert-mail:
+  from: ${RATEALERT_MAIL_FROM:ratealert@example.test}

@@ -1,6 +1,8 @@
 package ru.ratealert;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,6 +45,28 @@ class RateController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
+    @GetMapping("/rates/{code}/history")
+    List<Map<String, Object>> history(@PathVariable String code,
+            @RequestParam LocalDate from, @RequestParam LocalDate to) {
+        if (from.isAfter(to) || from.plusYears(6).isBefore(to)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Некорректный диапазон дат");
+        }
+        return jdbc.queryForList("""
+                SELECT rate_date, value FROM rates
+                WHERE code = ? AND rate_date BETWEEN ? AND ? ORDER BY rate_date
+                """, code.toUpperCase(Locale.ROOT), from, to);
+    }
+
+    @GetMapping("/notifications")
+    List<Map<String, Object>> notifications(HttpSession session) {
+        long userId = AccountController.requireAccount(session).id();
+        return jdbc.queryForList("""
+                SELECT n.id, n.subscription_id, n.code, n.rate_value, n.created_at
+                FROM notifications n JOIN subscriptions s ON s.id = n.subscription_id
+                WHERE s.user_id = ? ORDER BY n.id DESC LIMIT 100
+                """, userId);
+    }
+
     @PostMapping("/sync")
     Map<String, Integer> sync() {
         try {
@@ -57,30 +81,32 @@ class RateController {
     }
 
     @GetMapping("/subscriptions")
-    List<Map<String, Object>> subscriptions() {
+    List<Map<String, Object>> subscriptions(HttpSession session) {
+        long userId = AccountController.requireAccount(session).id();
         return jdbc.queryForList("""
-                SELECT s.*, r.value,
+                SELECT s.id, s.code, s.threshold, s.direction, s.notified, s.chat_id, r.value,
                     CASE WHEN s.direction = 'above' THEN r.value >= s.threshold
                          ELSE r.value <= s.threshold END AS triggered
                 FROM subscriptions s
                 JOIN (
                 """ + LATEST + """
                 ) r ON r.code = s.code
-                ORDER BY s.id
-                """);
+                WHERE s.user_id = ? ORDER BY s.id
+                """, userId);
     }
 
     @PostMapping("/subscriptions")
     @ResponseStatus(HttpStatus.CREATED)
-    Map<String, Object> add(@RequestBody Subscription input) {
+    Map<String, Object> add(@RequestBody Subscription input, HttpSession session) {
+        var account = AccountController.requireAccount(session);
         if (input.code() == null || input.threshold() == null || input.threshold().signum() <= 0
                 || !("above".equals(input.direction()) || "below".equals(input.direction()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Проверьте валюту и порог");
         }
         int inserted = jdbc.update("""
-                INSERT INTO subscriptions (code, threshold, direction)
-                SELECT code, ?, ? FROM currencies WHERE code = ?
-                """, input.threshold(), input.direction(), input.code().toUpperCase(Locale.ROOT));
+                INSERT INTO subscriptions (code, threshold, direction, email, user_id)
+                SELECT code, ?, ?, ?, ? FROM currencies WHERE code = ?
+                """, input.threshold(), input.direction(), account.email(), account.id(), input.code().toUpperCase(Locale.ROOT));
         if (inserted == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Неизвестная валюта");
         }
@@ -89,8 +115,9 @@ class RateController {
 
     @DeleteMapping("/subscriptions/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable long id) {
-        jdbc.update("DELETE FROM subscriptions WHERE id = ?", id);
+    void delete(@PathVariable long id, HttpSession session) {
+        long userId = AccountController.requireAccount(session).id();
+        jdbc.update("DELETE FROM subscriptions WHERE id = ? AND user_id = ?", id, userId);
     }
 
     record Subscription(String code, BigDecimal threshold, String direction) {}

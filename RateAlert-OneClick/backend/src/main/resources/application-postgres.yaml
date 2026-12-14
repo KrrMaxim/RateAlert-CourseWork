@@ -1,13 +1,32 @@
 server:
+  servlet:
+    session:
+      cookie:
+        same-site: strict
   address: 0.0.0.0
   port: 8080
-ratealert:
-  open-browser: false
-  embedded: false
 spring:
+  mail:
+    properties:
+      "[mail.smtp.connectiontimeout]": 3000
+      "[mail.smtp.timeout]": 3000
+      "[mail.smtp.writetimeout]": 3000
   flyway:
     locations: classpath:db/migration
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/ratealert}
     username: ${DB_USER:ratealert}
     password: ${DB_PASSWORD}
+ratealert:
+  open-browser: false
+  embedded: false
+  auto-sync:
+    enabled: true
+    cron: "0 0 18 * * *"
+telegram:
+  bot:
+    token: ${TELEGRAM_BOT_TOKEN:}
+    username: ${TELEGRAM_BOT_USERNAME:}
+
+ratealert-mail:
+  from: ${RATEALERT_MAIL_FROM:ratealert@example.test}
